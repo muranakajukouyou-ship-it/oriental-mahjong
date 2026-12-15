@@ -1,0 +1,236 @@
+import React from 'react';
+import {
+  AcademyIcon,
+  CollectionIcon,
+  CornerFlourish,
+  GalleryIcon,
+  PlayRoomIcon,
+  RecordsIcon,
+  StrategyIcon,
+} from '../components/SalonIcons';
+import { Tile } from '../components/Tile';
+import { getTileById } from '../mahjong/tileData';
+import { RoomId, SALON_ROOMS, SalonRoomInfo } from '../rooms/roomConfig';
+import {
+  DummyDailyChallenge,
+  DummySalonProgress,
+  PlayerSettings,
+  SavedMatchState,
+} from '../storage';
+
+interface HomePageProps {
+  settings: PlayerSettings;
+  dailyChallenge: DummyDailyChallenge;
+  progress: DummySalonProgress;
+  savedMatchSlot: SavedMatchState | null;
+  onNavigate: (room: RoomId) => void;
+  onOpenSettings: () => void;
+}
+
+const DIFFICULTY_LABELS: Record<PlayerSettings['difficulty'], string> = {
+  beginner: '初級',
+  standard: '中級',
+  master: '上級',
+};
+
+function renderRoomIcon(id: SalonRoomInfo['id']) {
+  switch (id) {
+    case 'play':
+      return <PlayRoomIcon className="om-room-icon" />;
+    case 'academy':
+      return <AcademyIcon className="om-room-icon" />;
+    case 'strategy':
+      return <StrategyIcon className="om-room-icon" />;
+    case 'gallery':
+      return <GalleryIcon className="om-room-icon" />;
+    case 'records':
+      return <RecordsIcon className="om-room-icon" />;
+    case 'collection':
+      return <CollectionIcon className="om-room-icon" />;
+  }
+}
+
+export const HomePage: React.FC<HomePageProps> = ({
+  settings,
+  dailyChallenge,
+  progress,
+  savedMatchSlot,
+  onNavigate,
+  onOpenSettings,
+}) => {
+  const heroTiles = [
+    getTileById('manzu-1'),
+    getTileById('pinzu-1'),
+    getTileById('souzu-1'),
+    getTileById('honor-east'),
+    getTileById('flower-spring'),
+  ];
+
+  const challengeRatio = Math.min(
+    100,
+    Math.round((dailyChallenge.completedCount / dailyChallenge.targetCount) * 100)
+  );
+  const rankRatio = Math.min(
+    100,
+    Math.round((progress.salonPoints / progress.nextRankPoints) * 100)
+  );
+
+  return (
+    <div className="om-home">
+      {/* 洋館エントランス・ヒーロー */}
+      <section className="om-entrance-hero" aria-label="サロンエントランス">
+        <CornerFlourish className="om-flourish om-flourish--tl" />
+        <CornerFlourish className="om-flourish om-flourish--tr" />
+        <CornerFlourish className="om-flourish om-flourish--bl" />
+        <CornerFlourish className="om-flourish om-flourish--br" />
+
+        <div className="om-entrance-copy">
+          <p className="om-eyebrow">PRIVATE ENGLISH-CHINOISERIE SALON</p>
+          <h1 className="om-hero-title">ORIENTAL MAHJONG</h1>
+          <p className="om-hero-catchphrase">
+            美しき牌と、知性を愉しむプライベートサロン。
+          </p>
+          <div className="om-hero-actions">
+            <button
+              type="button"
+              className="om-btn om-btn--primary"
+              onClick={() => onNavigate('gallery')}
+            >
+              GALLERY で全牌を見る
+            </button>
+            <button
+              type="button"
+              className="om-btn om-btn--secondary"
+              onClick={onOpenSettings}
+            >
+              会員設定を調える
+            </button>
+          </div>
+        </div>
+
+        {/* 深緑の卓布アクセント上に代表牌を陳列 */}
+        <div className="om-entrance-showcase" aria-label="サロンの代表磁器牌">
+          <div className="om-felt-tray">
+            <div className="om-felt-tiles">
+              {heroTiles.map((tile) =>
+                tile ? (
+                  <Tile key={tile.id} tile={tile} size="river" />
+                ) : null
+              )}
+              <Tile face="back" size="river" />
+            </div>
+            <p className="om-felt-caption">
+              Bone China Porcelain Series —{' '}
+              <span className="om-nowrap">虎</span>・
+              <span className="om-nowrap">芍薬</span>・
+              <span className="om-nowrap">パンダ</span>・
+              <span className="om-nowrap">ブルーオニオン</span>・
+              <span className="om-nowrap">花牌</span>・
+              <span className="om-nowrap">花輪裏</span>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* サロン会員ステータス & 今日のチャレンジ（ダミー表示含む） */}
+      <section className="om-ledger-grid" aria-label="今日のチャレンジと会員進捗">
+        <article className="om-panel om-ledger-card">
+          <div className="om-panel-head">
+            <div>
+              <p className="om-eyebrow">TODAY&apos;S CHALLENGE</p>
+              <h2 className="om-panel-title">今日のチャレンジ</h2>
+            </div>
+            <span className="om-badge om-badge--muted">SAMPLE / 仮データ</span>
+          </div>
+          <p className="om-challenge-title">{dailyChallenge.title}</p>
+          <p className="om-panel-text">{dailyChallenge.subtitle}</p>
+          <div className="om-progress-block">
+            <div className="om-progress-meta">
+              <span>進行状況: {dailyChallenge.completedCount} / {dailyChallenge.targetCount}</span>
+              <span>報酬 +{dailyChallenge.rewardPoints} pt</span>
+            </div>
+            <div className="om-progress-track" aria-hidden="true">
+              <div className="om-progress-fill om-progress-fill--rose" style={{ width: `${challengeRatio}%` }} />
+            </div>
+          </div>
+        </article>
+
+        <article className="om-panel om-ledger-card">
+          <div className="om-panel-head">
+            <div>
+              <p className="om-eyebrow">MEMBER RANK &amp; STATUS</p>
+              <h2 className="om-panel-title">ランク・会員状況</h2>
+            </div>
+            <span className="om-badge om-badge--muted">ランク仮データ</span>
+          </div>
+
+          <div className="om-member-summary">
+            <div>
+              <span className="om-member-name">{settings.playerName}</span>
+              <span className="om-member-rank">
+                {progress.rankTitle}（{progress.rankGrade}）
+              </span>
+            </div>
+            <div className="om-member-pills">
+              <span className="om-pill">難易度: {DIFFICULTY_LABELS[settings.difficulty]}</span>
+              <span className={`om-pill ${settings.beginnerSupport ? 'om-pill--active' : ''}`}>
+                初心者サポート: {settings.beginnerSupport ? 'ON' : 'OFF'}
+              </span>
+            </div>
+          </div>
+
+          <div className="om-progress-block">
+            <div className="om-progress-meta">
+              <span>サロンPt: {progress.salonPoints} / {progress.nextRankPoints}</span>
+              <span>牌コレクション: {progress.porcelainCollectionCount} / {progress.porcelainCollectionTotal}</span>
+            </div>
+            <div className="om-progress-track" aria-hidden="true">
+              <div className="om-progress-fill" style={{ width: `${rankRatio}%` }} />
+            </div>
+          </div>
+
+          <p className="om-slot-note">
+            対局自動セーブ枠:{' '}
+            {savedMatchSlot
+              ? `${savedMatchSlot.roundLabel}（${savedMatchSlot.savedAt}）`
+              : '中断中の対局はありません（次フェーズ用スロット待機中）'}
+          </p>
+        </article>
+      </section>
+
+      {/* 洋館の6つの部屋 */}
+      <section className="om-rooms-section" aria-label="サロンの各部屋">
+        <div className="om-section-heading">
+          <p className="om-eyebrow">ROOMS OF THE MANOR</p>
+          <h2 className="om-section-title">洋館の各室へ</h2>
+          <p className="om-section-sub">
+            目的に応じた部屋をお選びください。磁器コレクション（GALLERY）では全牌の意匠をご確認いただけます。
+          </p>
+        </div>
+
+        <div className="om-rooms-grid">
+          {SALON_ROOMS.map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              className={`om-room-card ${room.isReady ? 'is-open' : ''}`}
+              onClick={() => onNavigate(room.id)}
+            >
+              <div className="om-room-card-top">
+                <span className="om-room-emblem">{renderRoomIcon(room.id)}</span>
+                <span className={`om-room-status ${room.isReady ? 'is-ready' : ''}`}>
+                  {room.isReady ? '公開中' : '準備中'}
+                </span>
+              </div>
+              <p className="om-room-wing">{room.wingLabel}</p>
+              <h3 className="om-room-english">{room.englishName}</h3>
+              <p className="om-room-japanese">{room.japaneseName}</p>
+              <p className="om-room-desc">{room.description}</p>
+              <span className="om-room-enter">部屋へ入る →</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};

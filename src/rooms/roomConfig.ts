@@ -1,0 +1,110 @@
+export type RoomId =
+  | 'home'
+  | 'play'
+  | 'academy'
+  | 'strategy'
+  | 'gallery'
+  | 'records'
+  | 'collection';
+
+export interface SalonRoomInfo {
+  id: Exclude<RoomId, 'home'>;
+  englishName: string;
+  japaneseName: string;
+  wingLabel: string;
+  description: string;
+  placeholderLead: string;
+  plannedFeatures: string[];
+  isReady: boolean;
+}
+
+export const SALON_ROOMS: SalonRoomInfo[] = [
+  {
+    id: 'play',
+    englishName: 'PLAY ROOM',
+    japaneseName: '対局',
+    wingLabel: 'South Parlor',
+    description: '深緑の卓を囲み、品格ある思考で競う本サロンの主室。',
+    placeholderLead: '対局ルールと自動セーブ機能を備えた対局室を現在設えております。',
+    plannedFeatures: [
+      '東風戦・半荘戦（AI同卓）',
+      '初心者サポート（待ち牌・ガイド表示切替）',
+      '対局の自動セーブ・中断再開（手番ごとに保存）',
+    ],
+    isReady: true,
+  },
+  {
+    id: 'academy',
+    englishName: 'ACADEMY',
+    japaneseName: '麻雀教室',
+    wingLabel: 'East Library',
+    description: '牌の種類から基本の役・聴牌まで、順を追って学べる書斎。',
+    placeholderLead: '初めて牌に触れる方も安心して愉しめるカリキュラムを準備中です。',
+    plannedFeatures: [
+      '牌の読み方・4面子1雀頭の基礎講座',
+      '頻出役の図解と実戦練習問題',
+      'ステップ別の理解度チェック',
+    ],
+    isReady: false,
+  },
+  {
+    id: 'strategy',
+    englishName: 'STRATEGY',
+    japaneseName: '戦術研究室',
+    wingLabel: 'Study Room',
+    description: '牌効率・押し引き・何切る問題で読みの精度を磨く研究室。',
+    placeholderLead: '中級者から上級者向けの何切る・牌理研究コンテンツを準備中です。',
+    plannedFeatures: [
+      '局面別「何切る」問題と解説',
+      '受け入れ枚数・向聴数シミュレーター',
+      '守備・ベタオリ判断のケーススタディ',
+    ],
+    isReady: false,
+  },
+  {
+    id: 'gallery',
+    englishName: 'GALLERY',
+    japaneseName: '磁器コレクション',
+    wingLabel: 'Porcelain Conservatory',
+    description: 'ボーンチャイナ調の全38種＋裏面を鑑賞できる展示室。',
+    placeholderLead: '全牌の意匠・サイズ別表示・リーチ横向き等の状態を実際にご覧いただけます。',
+    plannedFeatures: [
+      '全34種＋花牌4種＋裏面の高精細一覧表示',
+      '手牌・河・小サイズおよび選択／薄表示／リーチ横向き切替',
+      '各牌の図柄解説と差し替え画像パスの確認',
+    ],
+    isReady: true,
+  },
+  {
+    id: 'records',
+    englishName: 'RECORDS',
+    japaneseName: '戦績・分析',
+    wingLabel: 'Archive Wing',
+    description: '対局履歴・和了率・放銃率など知性の軌跡を編む記録室。',
+    placeholderLead: '対局の終局ごとに自動記録された戦績アーカイブをご覧いただけます。',
+    plannedFeatures: [
+      '順位分布・平均着順・対局履歴の記録',
+      '東風戦・半荘戦ごとの最終点数と4家順位表',
+      'サロンランク進捗との連携',
+    ],
+    isReady: true,
+  },
+  {
+    id: 'collection',
+    englishName: 'COLLECTION ROOM',
+    japaneseName: 'カスタマイズ',
+    wingLabel: 'Dressing Salon',
+    description: '牌背の意匠や卓のクロス、サロンの設えを調える私室。',
+    placeholderLead: '卓布・牌背コレクションの着せ替え機能を準備中です（会員設定はヘッダーより随時変更可能です）。',
+    plannedFeatures: [
+      '牌背面デザイン・卓クロスの切替',
+      'チャレンジ達成で解放される磁器コレクション管理',
+      '会員プロフィールとプレイスタイル設定',
+    ],
+    isReady: false,
+  },
+];
+
+export function getRoomById(id: RoomId): SalonRoomInfo | undefined {
+  return SALON_ROOMS.find((room) => room.id === id);
+}
