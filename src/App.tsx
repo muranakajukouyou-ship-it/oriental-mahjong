@@ -1,17 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { SalonCrestIcon, SettingsIcon } from './components/SalonIcons';
 import { SettingsModal } from './components/SettingsModal';
+import { formatRoundLabel, type GameState } from './mahjong/gameEngine.ts';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
+import { PlayRoomPage } from './pages/PlayRoomPage';
+import { RecordsPage } from './pages/RecordsPage';
 import { RoomPlaceholderPage } from './pages/RoomPlaceholderPage';
 import { getRoomById, RoomId } from './rooms/roomConfig';
 import {
   DEFAULT_PLAYER_SETTINGS,
   DUMMY_DAILY_CHALLENGE,
   DUMMY_SALON_PROGRESS,
-  PlayerSettings,
-  SalonSaveData,
+  type MatchRecord,
+  type PlayerSettings,
+  type SalonSaveData,
   salonStorage,
+  type SavedMatchState,
 } from './storage';
 
 const VALID_ROOMS: RoomId[] = [
@@ -76,6 +81,31 @@ export const App: React.FC = () => {
     setSaveData(updated);
   }, []);
 
+  const handlePersistMatch = useCallback(async (state: GameState) => {
+    const human = state.players.find((p) => p.isHuman);
+    const slot: SavedMatchState = {
+      matchId: state.matchId,
+      mode: state.mode,
+      roundLabel: formatRoundLabel(state.roundIndex, state.honba),
+      turnCount: state.turnCount,
+      playerScore: human?.score,
+      savedAt: new Date().toISOString(),
+      engineSnapshot: JSON.parse(JSON.stringify(state)) as Record<string, unknown>,
+    };
+    const updated = await salonStorage.saveMatchSlot(slot);
+    setSaveData(updated);
+  }, []);
+
+  const handleCompleteMatch = useCallback(async (record: MatchRecord) => {
+    const updated = await salonStorage.finishMatchAndRecord(record);
+    setSaveData(updated);
+  }, []);
+
+  const handleDiscardSavedSlot = useCallback(async () => {
+    const updated = await salonStorage.clearMatchSlot();
+    setSaveData(updated);
+  }, []);
+
   const settings = saveData?.settings ?? DEFAULT_PLAYER_SETTINGS;
   const activeRoomInfo = currentRoom !== 'home' ? getRoomById(currentRoom) : undefined;
 
@@ -107,6 +137,13 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
+              className={`om-nav-link ${currentRoom === 'play' ? 'is-active' : ''}`}
+              onClick={() => navigateTo('play')}
+            >
+              PLAY ROOM
+            </button>
+            <button
+              type="button"
               className={`om-nav-link ${currentRoom === 'gallery' ? 'is-active' : ''}`}
               onClick={() => navigateTo('gallery')}
             >
@@ -114,10 +151,10 @@ export const App: React.FC = () => {
             </button>
             <button
               type="button"
-              className={`om-nav-link ${currentRoom === 'play' ? 'is-active' : ''}`}
-              onClick={() => navigateTo('play')}
+              className={`om-nav-link ${currentRoom === 'records' ? 'is-active' : ''}`}
+              onClick={() => navigateTo('records')}
             >
-              PLAY ROOM
+              RECORDS
             </button>
           </nav>
 
@@ -139,40 +176,72 @@ export const App: React.FC = () => {
 
       {/* メインコンテンツ */}
       <main className="om-main">
-        {currentRoom === 'home' && (
-          <HomePage
-            settings={settings}
-            dailyChallenge={DUMMY_DAILY_CHALLENGE}
-            progress={DUMMY_SALON_PROGRESS}
-            savedMatchSlot={saveData?.activeMatchSlot ?? null}
-            onNavigate={navigateTo}
-            onOpenSettings={() => setIsSettingsOpen(true)}
-          />
-        )}
+        {saveData === null ? (
+          <div className="om-panel" style={{ textAlign: 'center' }}>
+            <p className="om-panel-text">サロンの記録を読み込んでおります…</p>
+          </div>
+        ) : (
+          <>
+            {currentRoom === 'home' && (
+              <HomePage
+                settings={settings}
+                dailyChallenge={DUMMY_DAILY_CHALLENGE}
+                progress={DUMMY_SALON_PROGRESS}
+                savedMatchSlot={saveData.activeMatchSlot}
+                matchRecordsCount={saveData.matchRecords.length}
+                onNavigate={navigateTo}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+              />
+            )}
 
-        {currentRoom === 'gallery' && (
-          <GalleryPage
-            tileAssist={settings.tileAssist}
-            onBackHome={() => navigateTo('home')}
-          />
-        )}
+            {currentRoom === 'play' && (
+              <PlayRoomPage
+                settings={settings}
+                savedMatchSlot={saveData.activeMatchSlot}
+                onPersistMatch={handlePersistMatch}
+                onCompleteMatch={handleCompleteMatch}
+                onDiscardSavedSlot={handleDiscardSavedSlot}
+                onBackHome={() => navigateTo('home')}
+                onOpenRecords={() => navigateTo('records')}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+              />
+            )}
 
-        {currentRoom !== 'home' &&
-          currentRoom !== 'gallery' &&
-          activeRoomInfo && (
-            <RoomPlaceholderPage
-              room={activeRoomInfo}
-              onBackHome={() => navigateTo('home')}
-              onOpenSettings={() => setIsSettingsOpen(true)}
-            />
-          )}
+            {currentRoom === 'gallery' && (
+              <GalleryPage
+                tileAssist={settings.tileAssist}
+                onBackHome={() => navigateTo('home')}
+              />
+            )}
+
+            {currentRoom === 'records' && (
+              <RecordsPage
+                records={saveData.matchRecords}
+                onBackHome={() => navigateTo('home')}
+                onEnterPlayRoom={() => navigateTo('play')}
+              />
+            )}
+
+            {currentRoom !== 'home' &&
+              currentRoom !== 'play' &&
+              currentRoom !== 'gallery' &&
+              currentRoom !== 'records' &&
+              activeRoomInfo && (
+                <RoomPlaceholderPage
+                  room={activeRoomInfo}
+                  onBackHome={() => navigateTo('home')}
+                  onOpenSettings={() => setIsSettingsOpen(true)}
+                />
+              )}
+          </>
+        )}
       </main>
 
       {/* フッター */}
       <footer className="om-footer">
         <div className="om-footer-inner">
           <span>ORIENTAL MAHJONG — 美しき牌と、知性を愉しむプライベートサロン。</span>
-          <span>Foundation Phase · Save Schema v{saveData?.version ?? 1}</span>
+          <span>Mahjong Engine &amp; CPU Match · Save Schema v{saveData?.version ?? 2}</span>
         </div>
       </footer>
 

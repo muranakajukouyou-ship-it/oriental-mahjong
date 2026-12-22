@@ -203,18 +203,34 @@
   padding: 0 2px;
 }
 
-/* モバイル・狭幅時は手牌サイズのみ少しコンパクトに調整 */
-@media (max-width: 640px) {
+/* 中幅（タブレット・狭めPC）での手牌フィット調整 */
+@media (max-width: 1080px) {
   .om-tile-slot--hand {
-    width: 58px;
-    height: 82px;
+    width: 54px;
+    height: 76px;
   }
   .om-tile-slot--hand.om-tile-slot--riichi {
-    width: 82px;
-    height: 58px;
+    width: 76px;
+    height: 54px;
   }
   .om-tile--hand {
-    width: 58px;
-    height: 82px;
+    width: 54px;
+    height: 76px;
+  }
+}
+
+/* モバイル・狭幅時は手牌サイズをコンパクトに調整 */
+@media (max-width: 640px) {
+  .om-tile-slot--hand {
+    width: 44px;
+    height: 62px;
+  }
+  .om-tile-slot--hand.om-tile-slot--riichi {
+    width: 62px;
+    height: 44px;
+  }
+  .om-tile--hand {
+    width: 44px;
+    height: 62px;
   }
 }

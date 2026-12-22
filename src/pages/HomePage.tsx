@@ -23,6 +23,7 @@ interface HomePageProps {
   dailyChallenge: DummyDailyChallenge;
   progress: DummySalonProgress;
   savedMatchSlot: SavedMatchState | null;
+  matchRecordsCount: number;
   onNavigate: (room: RoomId) => void;
   onOpenSettings: () => void;
 }
@@ -31,6 +32,12 @@ const DIFFICULTY_LABELS: Record<PlayerSettings['difficulty'], string> = {
   beginner: '初級',
   standard: '中級',
   master: '上級',
+};
+
+const MODE_LABELS: Record<string, string> = {
+  tonpuu: '東風戦',
+  hanchan: '半荘戦',
+  practice: '練習卓',
 };
 
 function renderRoomIcon(id: SalonRoomInfo['id']) {
@@ -55,6 +62,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   dailyChallenge,
   progress,
   savedMatchSlot,
+  matchRecordsCount,
   onNavigate,
   onOpenSettings,
 }) => {
@@ -91,19 +99,36 @@ export const HomePage: React.FC<HomePageProps> = ({
             美しき牌と、知性を愉しむプライベートサロン。
           </p>
           <div className="om-hero-actions">
+            {savedMatchSlot ? (
+              <button
+                type="button"
+                className="om-btn om-btn--win"
+                onClick={() => onNavigate('play')}
+              >
+                続きから再開する（{savedMatchSlot.roundLabel}）
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="om-btn om-btn--primary"
+                onClick={() => onNavigate('play')}
+              >
+                PLAY ROOM で対局する
+              </button>
+            )}
             <button
               type="button"
-              className="om-btn om-btn--primary"
+              className="om-btn om-btn--secondary"
               onClick={() => onNavigate('gallery')}
             >
               GALLERY で全牌を見る
             </button>
             <button
               type="button"
-              className="om-btn om-btn--secondary"
+              className="om-btn om-btn--outline"
               onClick={onOpenSettings}
             >
-              会員設定を調える
+              会員設定
             </button>
           </div>
         </div>
@@ -131,6 +156,33 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* 中断中の対局がある場合の「続きから」案内バナー */}
+      {savedMatchSlot && (
+        <section className="om-panel om-resume-banner" aria-label="中断中の対局再開">
+          <div className="om-resume-info">
+            <span className="om-badge om-badge--muted">AUTO SAVED · 中断中</span>
+            <h2 className="om-panel-title">
+              中断された対局の「続きから」再開できます
+            </h2>
+            <p className="om-panel-text">
+              {MODE_LABELS[savedMatchSlot.mode] ?? '対局'} ／ {savedMatchSlot.roundLabel} ／
+              第{savedMatchSlot.turnCount}打
+              {typeof savedMatchSlot.playerScore === 'number'
+                ? ` ／ 持ち点 ${savedMatchSlot.playerScore.toLocaleString()}点`
+                : ''}
+              （保存日時: {new Date(savedMatchSlot.savedAt).toLocaleString('ja-JP')}）
+            </p>
+          </div>
+          <button
+            type="button"
+            className="om-btn om-btn--win"
+            onClick={() => onNavigate('play')}
+          >
+            続きから対局へ戻る →
+          </button>
+        </section>
+      )}
 
       {/* サロン会員ステータス & 今日のチャレンジ（ダミー表示含む） */}
       <section className="om-ledger-grid" aria-label="今日のチャレンジと会員進捗">
@@ -182,7 +234,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="om-progress-block">
             <div className="om-progress-meta">
               <span>サロンPt: {progress.salonPoints} / {progress.nextRankPoints}</span>
-              <span>牌コレクション: {progress.porcelainCollectionCount} / {progress.porcelainCollectionTotal}</span>
+              <span>記録済み対局: {matchRecordsCount}戦</span>
             </div>
             <div className="om-progress-track" aria-hidden="true">
               <div className="om-progress-fill" style={{ width: `${rankRatio}%` }} />
@@ -190,10 +242,10 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <p className="om-slot-note">
-            対局自動セーブ枠:{' '}
+            対局自動セーブ:{' '}
             {savedMatchSlot
-              ? `${savedMatchSlot.roundLabel}（${savedMatchSlot.savedAt}）`
-              : '中断中の対局はありません（次フェーズ用スロット待機中）'}
+              ? `${savedMatchSlot.roundLabel}（${savedMatchSlot.turnCount}打・保存済み）`
+              : '中断中の対局はありません'}
           </p>
         </article>
       </section>
@@ -204,7 +256,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <p className="om-eyebrow">ROOMS OF THE MANOR</p>
           <h2 className="om-section-title">洋館の各室へ</h2>
           <p className="om-section-sub">
-            目的に応じた部屋をお選びください。磁器コレクション（GALLERY）では全牌の意匠をご確認いただけます。
+            PLAY ROOM で CPU との本格対局を、GALLERY で全牌の意匠を、RECORDS で対局戦績をご覧いただけます。
           </p>
         </div>
 
@@ -219,14 +271,20 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="om-room-card-top">
                 <span className="om-room-emblem">{renderRoomIcon(room.id)}</span>
                 <span className={`om-room-status ${room.isReady ? 'is-ready' : ''}`}>
-                  {room.isReady ? '公開中' : '準備中'}
+                  {room.id === 'play' && savedMatchSlot
+                    ? '続きから再開可'
+                    : room.isReady
+                      ? '公開中'
+                      : '準備中'}
                 </span>
               </div>
               <p className="om-room-wing">{room.wingLabel}</p>
               <h3 className="om-room-english">{room.englishName}</h3>
               <p className="om-room-japanese">{room.japaneseName}</p>
               <p className="om-room-desc">{room.description}</p>
-              <span className="om-room-enter">部屋へ入る →</span>
+              <span className="om-room-enter">
+                {room.id === 'play' && savedMatchSlot ? '続きから入る →' : '部屋へ入る →'}
+              </span>
             </button>
           ))}
         </div>

@@ -175,11 +175,12 @@ test('ダブロン時は頭ハネで放銃者から反時計回りに最も近�
 
   const afterDiscard = playerDiscard(testState, 108, false);
   assert.equal(afterDiscard.phase, 'round_result');
-  assert.ok(afterDiscard.lastRoundSummary);
-  assert.equal(afterDiscard.lastRoundSummary.type, 'ron');
-  if (afterDiscard.lastRoundSummary.type === 'ron') {
+  const summary = afterDiscard.lastRoundSummary;
+  assert.ok(summary);
+  assert.equal(summary.type, 'ron');
+  if (summary.type === 'ron') {
     assert.equal(
-      afterDiscard.lastRoundSummary.winnerSeat,
+      summary.winnerSeat,
       1,
       '席0の放銃に対し、席1と席2が同時ロン可能なときは頭ハネで席1のみ勝つ'
     );

@@ -242,16 +242,16 @@ export function startMatch(
     personalityId: sc.personalityId,
     styleLabel: sc.styleLabel,
     score: 25000,
-    hand: [],
-    melds: [],
-    river: [],
+    hand: [] as TileInstance[],
+    melds: [] as OpenMeld[],
+    river: [] as RiverEntry[],
     isRiichi: false,
     isDoubleRiichi: false,
     isIppatsu: false,
     isFirstUninterruptedTurn: true,
     temporaryMissedRon: false,
     riichiMissedRon: false,
-  })) as [PlayerSeatState, PlayerSeatState, PlayerSeatState, PlayerSeatState];
+  })) as unknown as [PlayerSeatState, PlayerSeatState, PlayerSeatState, PlayerSeatState];
 
   const baseState: GameState = {
     matchId,
@@ -290,15 +290,15 @@ function setupRound(state: GameState, rng: () => number = Math.random): GameStat
   const nextPlayers = state.players.map((p, idx) => ({
     ...p,
     hand: hands[idx],
-    melds: [],
-    river: [],
+    melds: [] as OpenMeld[],
+    river: [] as RiverEntry[],
     isRiichi: false,
     isDoubleRiichi: false,
     isIppatsu: false,
     isFirstUninterruptedTurn: true,
     temporaryMissedRon: false,
     riichiMissedRon: false,
-  })) as [PlayerSeatState, PlayerSeatState, PlayerSeatState, PlayerSeatState];
+  })) as unknown as [PlayerSeatState, PlayerSeatState, PlayerSeatState, PlayerSeatState];
 
   const drawn = drawFromLiveWall(wall);
   const dealer = state.dealerSeat;
