@@ -2,22 +2,24 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { SalonCrestIcon, SettingsIcon } from './components/SalonIcons';
 import { SettingsModal } from './components/SettingsModal';
 import { formatRoundLabel, type GameState } from './mahjong/gameEngine.ts';
+import { AcademyPage } from './pages/AcademyPage';
 import { GalleryPage } from './pages/GalleryPage';
 import { HomePage } from './pages/HomePage';
 import { PlayRoomPage } from './pages/PlayRoomPage';
 import { RecordsPage } from './pages/RecordsPage';
 import { RoomPlaceholderPage } from './pages/RoomPlaceholderPage';
+import { StrategyPage, type StrategyTab } from './pages/StrategyPage';
 import { getRoomById, RoomId } from './rooms/roomConfig';
 import {
   DEFAULT_PLAYER_SETTINGS,
-  DUMMY_DAILY_CHALLENGE,
-  DUMMY_SALON_PROGRESS,
   type MatchRecord,
   type PlayerSettings,
   type SalonSaveData,
   salonStorage,
   type SavedMatchState,
+  type StrategyProblemCategory,
 } from './storage';
+import { createInitialLearningProgress } from './storage/localStorageAdapter.ts';
 
 const VALID_ROOMS: RoomId[] = [
   'home',
@@ -37,6 +39,7 @@ function readRoomFromHash(): RoomId {
 
 export const App: React.FC = () => {
   const [currentRoom, setCurrentRoom] = useState<RoomId>(() => readRoomFromHash());
+  const [strategyInitialTab, setStrategyInitialTab] = useState<StrategyTab>('daily');
   const [saveData, setSaveData] = useState<SalonSaveData | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -70,6 +73,11 @@ export const App: React.FC = () => {
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const handleOpenDailyChallenge = useCallback(() => {
+    setStrategyInitialTab('daily');
+    navigateTo('strategy');
+  }, [navigateTo]);
 
   const handleSaveSettings = useCallback(async (nextSettings: PlayerSettings) => {
     const updated = await salonStorage.saveSettings(nextSettings);
@@ -106,7 +114,32 @@ export const App: React.FC = () => {
     setSaveData(updated);
   }, []);
 
+  const handleMarkAcademyCompleted = useCallback(async (lessonId: string) => {
+    const updated = await salonStorage.markAcademyLessonCompleted(lessonId);
+    setSaveData(updated);
+  }, []);
+
+  const handleRecordStrategyAttempt = useCallback(
+    async (
+      problemId: string,
+      category: StrategyProblemCategory,
+      isCorrect: boolean,
+      dailyDateKey?: string
+    ) => {
+      const updated = await salonStorage.recordStrategyAttempt(
+        problemId,
+        category,
+        isCorrect,
+        dailyDateKey
+      );
+      setSaveData(updated);
+    },
+    []
+  );
+
   const settings = saveData?.settings ?? DEFAULT_PLAYER_SETTINGS;
+  const learningProgress =
+    saveData?.learningProgress ?? createInitialLearningProgress();
   const activeRoomInfo = currentRoom !== 'home' ? getRoomById(currentRoom) : undefined;
 
   return (
@@ -141,6 +174,23 @@ export const App: React.FC = () => {
               onClick={() => navigateTo('play')}
             >
               PLAY ROOM
+            </button>
+            <button
+              type="button"
+              className={`om-nav-link ${currentRoom === 'academy' ? 'is-active' : ''}`}
+              onClick={() => navigateTo('academy')}
+            >
+              ACADEMY
+            </button>
+            <button
+              type="button"
+              className={`om-nav-link ${currentRoom === 'strategy' ? 'is-active' : ''}`}
+              onClick={() => {
+                setStrategyInitialTab('daily');
+                navigateTo('strategy');
+              }}
+            >
+              STRATEGY
             </button>
             <button
               type="button"
@@ -185,11 +235,11 @@ export const App: React.FC = () => {
             {currentRoom === 'home' && (
               <HomePage
                 settings={settings}
-                dailyChallenge={DUMMY_DAILY_CHALLENGE}
-                progress={DUMMY_SALON_PROGRESS}
+                learningProgress={learningProgress}
                 savedMatchSlot={saveData.activeMatchSlot}
                 matchRecordsCount={saveData.matchRecords.length}
                 onNavigate={navigateTo}
+                onOpenDailyChallenge={handleOpenDailyChallenge}
                 onOpenSettings={() => setIsSettingsOpen(true)}
               />
             )}
@@ -204,6 +254,25 @@ export const App: React.FC = () => {
                 onBackHome={() => navigateTo('home')}
                 onOpenRecords={() => navigateTo('records')}
                 onOpenSettings={() => setIsSettingsOpen(true)}
+              />
+            )}
+
+            {currentRoom === 'academy' && (
+              <AcademyPage
+                learningProgress={learningProgress}
+                tileAssist={settings.tileAssist}
+                onMarkCompleted={handleMarkAcademyCompleted}
+                onBackHome={() => navigateTo('home')}
+              />
+            )}
+
+            {currentRoom === 'strategy' && (
+              <StrategyPage
+                initialTab={strategyInitialTab}
+                learningProgress={learningProgress}
+                tileAssist={settings.tileAssist}
+                onRecordAttempt={handleRecordStrategyAttempt}
+                onBackHome={() => navigateTo('home')}
               />
             )}
 
@@ -224,6 +293,8 @@ export const App: React.FC = () => {
 
             {currentRoom !== 'home' &&
               currentRoom !== 'play' &&
+              currentRoom !== 'academy' &&
+              currentRoom !== 'strategy' &&
               currentRoom !== 'gallery' &&
               currentRoom !== 'records' &&
               activeRoomInfo && (
@@ -241,7 +312,7 @@ export const App: React.FC = () => {
       <footer className="om-footer">
         <div className="om-footer-inner">
           <span>ORIENTAL MAHJONG — 美しき牌と、知性を愉しむプライベートサロン。</span>
-          <span>Mahjong Engine &amp; CPU Match · Save Schema v{saveData?.version ?? 2}</span>
+          <span>Salon Complete · Save Schema v{saveData?.version ?? 3}</span>
         </div>
       </footer>
 

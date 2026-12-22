@@ -1,11 +1,14 @@
 import {
   type DifficultyLevel,
+  type LearningProgress,
   type MatchRecord,
   type PlayerSettings,
   SAVE_DATA_VERSION,
   type SalonSaveData,
   type SalonStorageAdapter,
   type SavedMatchState,
+  type StrategyAttemptRecord,
+  type StrategyProblemCategory,
 } from './types.ts';
 
 export const STORAGE_KEY = 'oriental_mahjong_salon_save';
@@ -18,6 +21,16 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = {
   tileAssist: true,
 };
 
+export function createInitialLearningProgress(): LearningProgress {
+  return {
+    academyCompletedIds: [],
+    strategyAttempts: {},
+    dailyChallengeCompletedDates: [],
+    totalAnswered: 0,
+    totalCorrect: 0,
+  };
+}
+
 export function createInitialSaveData(): SalonSaveData {
   return {
     version: SAVE_DATA_VERSION,
@@ -25,6 +38,7 @@ export function createInitialSaveData(): SalonSaveData {
     settings: { ...DEFAULT_PLAYER_SETTINGS },
     activeMatchSlot: null,
     matchRecords: [],
+    learningProgress: createInitialLearningProgress(),
   };
 }
 
@@ -113,9 +127,59 @@ function sanitizeMatchRecords(raw: unknown): MatchRecord[] {
   return valid.slice(0, 50);
 }
 
+function isStrategyCategory(val: unknown): val is StrategyProblemCategory {
+  return val === 'discard' || val === 'wait' || val === 'defense' || val === 'daily';
+}
+
+function sanitizeLearningProgress(raw: unknown): LearningProgress {
+  const fallback = createInitialLearningProgress();
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Record<string, unknown>;
+
+  const academyCompletedIds = Array.isArray(obj.academyCompletedIds)
+    ? [...new Set(obj.academyCompletedIds.filter((id): id is string => typeof id === 'string'))]
+    : [];
+
+  const dailyChallengeCompletedDates = Array.isArray(obj.dailyChallengeCompletedDates)
+    ? [
+        ...new Set(
+          obj.dailyChallengeCompletedDates.filter((d): d is string => typeof d === 'string')
+        ),
+      ]
+    : [];
+
+  const strategyAttempts: Record<string, StrategyAttemptRecord> = {};
+  if (obj.strategyAttempts && typeof obj.strategyAttempts === 'object') {
+    for (const [key, val] of Object.entries(obj.strategyAttempts as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object') continue;
+      const item = val as Record<string, unknown>;
+      if (typeof item.problemId !== 'string') continue;
+      strategyAttempts[key] = {
+        problemId: item.problemId,
+        category: isStrategyCategory(item.category) ? item.category : 'discard',
+        solved: Boolean(item.solved),
+        attempts: typeof item.attempts === 'number' ? item.attempts : 1,
+        lastCorrect: Boolean(item.lastCorrect),
+        lastAnsweredAt:
+          typeof item.lastAnsweredAt === 'string'
+            ? item.lastAnsweredAt
+            : new Date().toISOString(),
+      };
+    }
+  }
+
+  return {
+    academyCompletedIds,
+    strategyAttempts,
+    dailyChallengeCompletedDates,
+    totalAnswered: typeof obj.totalAnswered === 'number' ? obj.totalAnswered : 0,
+    totalCorrect: typeof obj.totalCorrect === 'number' ? obj.totalCorrect : 0,
+  };
+}
+
 /**
  * バージョン番号に応じたマイグレーション・正規化を行う。
- * v1 データからの移行でも設定と中断スロットを損なわない。
+ * v1 / v2 データからの移行でも設定・中断スロット・戦績を損なわない。
  */
 export function migrateSaveData(raw: unknown): SalonSaveData {
   if (!raw || typeof raw !== 'object') {
@@ -132,6 +196,7 @@ export function migrateSaveData(raw: unknown): SalonSaveData {
       settings: sanitizeSettings(parsed.settings),
       activeMatchSlot: sanitizeMatchSlot(parsed.activeMatchSlot),
       matchRecords: sanitizeMatchRecords(parsed.matchRecords),
+      learningProgress: sanitizeLearningProgress(parsed.learningProgress),
     };
   }
 
@@ -141,6 +206,7 @@ export function migrateSaveData(raw: unknown): SalonSaveData {
     settings: sanitizeSettings(parsed.settings),
     activeMatchSlot: sanitizeMatchSlot(parsed.activeMatchSlot),
     matchRecords: sanitizeMatchRecords(parsed.matchRecords),
+    learningProgress: sanitizeLearningProgress(parsed.learningProgress),
   };
 }
 
@@ -220,12 +286,68 @@ export class LocalStorageSalonAdapter implements SalonStorageAdapter {
 
   async finishMatchAndRecord(record: MatchRecord): Promise<SalonSaveData> {
     const current = this.readRaw();
-    // 同じ matchId が重複保存されないよう保護
     const filtered = current.matchRecords.filter((r) => r.matchId !== record.matchId);
     return this.writeRaw({
       ...current,
       activeMatchSlot: null,
       matchRecords: [record, ...filtered].slice(0, 50),
+    });
+  }
+
+  async markAcademyLessonCompleted(lessonId: string): Promise<SalonSaveData> {
+    const current = this.readRaw();
+    const prev = current.learningProgress;
+    const nextIds = prev.academyCompletedIds.includes(lessonId)
+      ? prev.academyCompletedIds
+      : [...prev.academyCompletedIds, lessonId];
+
+    return this.writeRaw({
+      ...current,
+      learningProgress: {
+        ...prev,
+        academyCompletedIds: nextIds,
+      },
+    });
+  }
+
+  async recordStrategyAttempt(
+    problemId: string,
+    category: StrategyProblemCategory,
+    isCorrect: boolean,
+    dailyDateKey?: string
+  ): Promise<SalonSaveData> {
+    const current = this.readRaw();
+    const prev = current.learningProgress;
+    const existing = prev.strategyAttempts[problemId];
+
+    const updatedAttempt: StrategyAttemptRecord = {
+      problemId,
+      category,
+      solved: Boolean(existing?.solved) || isCorrect,
+      attempts: (existing?.attempts ?? 0) + 1,
+      lastCorrect: isCorrect,
+      lastAnsweredAt: new Date().toISOString(),
+    };
+
+    const nextDailyDates =
+      isCorrect &&
+      dailyDateKey &&
+      !prev.dailyChallengeCompletedDates.includes(dailyDateKey)
+        ? [...prev.dailyChallengeCompletedDates, dailyDateKey]
+        : prev.dailyChallengeCompletedDates;
+
+    return this.writeRaw({
+      ...current,
+      learningProgress: {
+        ...prev,
+        strategyAttempts: {
+          ...prev.strategyAttempts,
+          [problemId]: updatedAttempt,
+        },
+        dailyChallengeCompletedDates: nextDailyDates,
+        totalAnswered: prev.totalAnswered + 1,
+        totalCorrect: prev.totalCorrect + (isCorrect ? 1 : 0),
+      },
     });
   }
 

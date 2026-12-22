@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   AcademyIcon,
   CollectionIcon,
@@ -9,22 +9,27 @@ import {
   StrategyIcon,
 } from '../components/SalonIcons';
 import { Tile } from '../components/Tile';
+import {
+  ACADEMY_LESSONS,
+  ALL_STRATEGY_PROBLEMS,
+  getDailyChallengeForDate,
+  getLocalDateKey,
+} from '../mahjong/learningData.ts';
 import { getTileById } from '../mahjong/tileData';
 import { RoomId, SALON_ROOMS, SalonRoomInfo } from '../rooms/roomConfig';
 import {
-  DummyDailyChallenge,
-  DummySalonProgress,
-  PlayerSettings,
-  SavedMatchState,
+  type LearningProgress,
+  type PlayerSettings,
+  type SavedMatchState,
 } from '../storage';
 
 interface HomePageProps {
   settings: PlayerSettings;
-  dailyChallenge: DummyDailyChallenge;
-  progress: DummySalonProgress;
+  learningProgress: LearningProgress;
   savedMatchSlot: SavedMatchState | null;
   matchRecordsCount: number;
   onNavigate: (room: RoomId) => void;
+  onOpenDailyChallenge: () => void;
   onOpenSettings: () => void;
 }
 
@@ -59,11 +64,11 @@ function renderRoomIcon(id: SalonRoomInfo['id']) {
 
 export const HomePage: React.FC<HomePageProps> = ({
   settings,
-  dailyChallenge,
-  progress,
+  learningProgress,
   savedMatchSlot,
   matchRecordsCount,
   onNavigate,
+  onOpenDailyChallenge,
   onOpenSettings,
 }) => {
   const heroTiles = [
@@ -74,14 +79,36 @@ export const HomePage: React.FC<HomePageProps> = ({
     getTileById('flower-spring'),
   ];
 
-  const challengeRatio = Math.min(
-    100,
-    Math.round((dailyChallenge.completedCount / dailyChallenge.targetCount) * 100)
+  const todayKey = useMemo(() => getLocalDateKey(), []);
+  const dailyChallenge = useMemo(
+    () => getDailyChallengeForDate(todayKey),
+    [todayKey]
   );
-  const rankRatio = Math.min(
-    100,
-    Math.round((progress.salonPoints / progress.nextRankPoints) * 100)
-  );
+  const isDailySolved =
+    learningProgress.dailyChallengeCompletedDates.includes(todayKey);
+
+  const academyCleared = learningProgress.academyCompletedIds.length;
+  const academyTotal = ACADEMY_LESSONS.length;
+  const strategySolved = ALL_STRATEGY_PROBLEMS.filter(
+    (p) => learningProgress.strategyAttempts[p.id]?.solved
+  ).length;
+  const strategyTotal = ALL_STRATEGY_PROBLEMS.length;
+
+  // 実際の学習・問題・対局実績からサロンPtとランクを算出
+  const salonPoints =
+    academyCleared * 60 +
+    strategySolved * 50 +
+    learningProgress.dailyChallengeCompletedDates.length * 120 +
+    matchRecordsCount * 100;
+
+  const rankTier =
+    salonPoints >= 1500
+      ? { en: 'Grand Master of Porcelain', jp: '一級・名誉会員', next: 2500 }
+      : salonPoints >= 600
+        ? { en: 'Porcelain Fellow', jp: '二級・サロン正会員', next: 1500 }
+        : { en: 'Salon Novice', jp: '三級・サロン会員', next: 600 };
+
+  const rankRatio = Math.min(100, Math.round((salonPoints / rankTier.next) * 100));
 
   return (
     <div className="om-home">
@@ -119,9 +146,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             <button
               type="button"
               className="om-btn om-btn--secondary"
-              onClick={() => onNavigate('gallery')}
+              onClick={() => onNavigate('academy')}
             >
-              GALLERY で全牌を見る
+              ACADEMY で学ぶ
             </button>
             <button
               type="button"
@@ -184,43 +211,57 @@ export const HomePage: React.FC<HomePageProps> = ({
         </section>
       )}
 
-      {/* サロン会員ステータス & 今日のチャレンジ（ダミー表示含む） */}
+      {/* デイリーチャレンジ（日付決定） & 会員学習・対局進捗 */}
       <section className="om-ledger-grid" aria-label="今日のチャレンジと会員進捗">
         <article className="om-panel om-ledger-card">
           <div className="om-panel-head">
             <div>
-              <p className="om-eyebrow">TODAY&apos;S CHALLENGE</p>
+              <p className="om-eyebrow">DAILY CHALLENGE · {dailyChallenge.dateKey}</p>
               <h2 className="om-panel-title">今日のチャレンジ</h2>
             </div>
-            <span className="om-badge om-badge--muted">SAMPLE / 仮データ</span>
+            <span className={`om-badge ${isDailySolved ? 'om-badge--ok' : 'om-badge--muted'}`}>
+              {isDailySolved ? '本日達成済み' : dailyChallenge.categoryLabel}
+            </span>
           </div>
-          <p className="om-challenge-title">{dailyChallenge.title}</p>
-          <p className="om-panel-text">{dailyChallenge.subtitle}</p>
+          <p className="om-challenge-title">{dailyChallenge.problem.title}</p>
+          <p className="om-panel-text">{dailyChallenge.problem.situation}</p>
           <div className="om-progress-block">
             <div className="om-progress-meta">
-              <span>進行状況: {dailyChallenge.completedCount} / {dailyChallenge.targetCount}</span>
+              <span>達成状況: {isDailySolved ? '1 / 1（クリア）' : '0 / 1（未挑戦）'}</span>
               <span>報酬 +{dailyChallenge.rewardPoints} pt</span>
             </div>
             <div className="om-progress-track" aria-hidden="true">
-              <div className="om-progress-fill om-progress-fill--rose" style={{ width: `${challengeRatio}%` }} />
+              <div
+                className="om-progress-fill om-progress-fill--rose"
+                style={{ width: isDailySolved ? '100%' : '0%' }}
+              />
             </div>
+          </div>
+          <div className="om-daily-action-row">
+            <button
+              type="button"
+              className="om-btn om-btn--primary om-btn--sm"
+              onClick={onOpenDailyChallenge}
+            >
+              {isDailySolved ? '今日の問題を復習する →' : '今日のチャレンジに挑戦 →'}
+            </button>
           </div>
         </article>
 
         <article className="om-panel om-ledger-card">
           <div className="om-panel-head">
             <div>
-              <p className="om-eyebrow">MEMBER RANK &amp; STATUS</p>
-              <h2 className="om-panel-title">ランク・会員状況</h2>
+              <p className="om-eyebrow">MEMBER RANK &amp; PROGRESS</p>
+              <h2 className="om-panel-title">ランク・学習進捗</h2>
             </div>
-            <span className="om-badge om-badge--muted">ランク仮データ</span>
+            <span className="om-badge">{salonPoints} pt</span>
           </div>
 
           <div className="om-member-summary">
             <div>
               <span className="om-member-name">{settings.playerName}</span>
               <span className="om-member-rank">
-                {progress.rankTitle}（{progress.rankGrade}）
+                {rankTier.en}（{rankTier.jp}）
               </span>
             </div>
             <div className="om-member-pills">
@@ -233,8 +274,9 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           <div className="om-progress-block">
             <div className="om-progress-meta">
-              <span>サロンPt: {progress.salonPoints} / {progress.nextRankPoints}</span>
-              <span>記録済み対局: {matchRecordsCount}戦</span>
+              <span>ACADEMY修了: {academyCleared} / {academyTotal}</span>
+              <span>STRATEGY正解: {strategySolved} / {strategyTotal}問</span>
+              <span>完了対局: {matchRecordsCount}戦</span>
             </div>
             <div className="om-progress-track" aria-hidden="true">
               <div className="om-progress-fill" style={{ width: `${rankRatio}%` }} />
@@ -256,7 +298,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <p className="om-eyebrow">ROOMS OF THE MANOR</p>
           <h2 className="om-section-title">洋館の各室へ</h2>
           <p className="om-section-sub">
-            PLAY ROOM で CPU との本格対局を、GALLERY で全牌の意匠を、RECORDS で対局戦績をご覧いただけます。
+            PLAY ROOM で対局を、ACADEMY で基礎と役の理由を、STRATEGY で何切る・待ち・守備を、GALLERY で全牌の意匠をお愉しみいただけます。
           </p>
         </div>
 

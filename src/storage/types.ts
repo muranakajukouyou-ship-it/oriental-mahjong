@@ -3,7 +3,7 @@
  * for ORIENTAL MAHJONG.
  */
 
-export const SAVE_DATA_VERSION = 2 as const;
+export const SAVE_DATA_VERSION = 3 as const;
 
 export type DifficultyLevel = 'beginner' | 'standard' | 'master';
 
@@ -56,6 +56,28 @@ export interface MatchRecord {
   standings: MatchStandingRecord[];
 }
 
+export type StrategyProblemCategory = 'discard' | 'wait' | 'defense' | 'daily';
+
+export interface StrategyAttemptRecord {
+  problemId: string;
+  category: StrategyProblemCategory;
+  solved: boolean;
+  attempts: number;
+  lastCorrect: boolean;
+  lastAnsweredAt: string;
+}
+
+/**
+ * 学習（ACADEMY）・戦術問題（STRATEGY）・デイリーチャレンジの進捗と成績。
+ */
+export interface LearningProgress {
+  academyCompletedIds: string[];
+  strategyAttempts: Record<string, StrategyAttemptRecord>;
+  dailyChallengeCompletedDates: string[];
+  totalAnswered: number;
+  totalCorrect: number;
+}
+
 /**
  * 永続化データのルート構造。
  * マイグレーションに備えて必ず version を保持する。
@@ -68,11 +90,12 @@ export interface SalonSaveData {
   activeMatchSlot: SavedMatchState | null;
   /** 終了した対局の戦績一覧（新しい順） */
   matchRecords: MatchRecord[];
+  /** 学習・問題成績 */
+  learningProgress: LearningProgress;
 }
 
 /**
- * ダミーデータ型：今日のチャレンジ
- * ※ 基礎構築フェーズ用の仮データであることを型とプロパティで明示する。
+ * ダミーデータ型：今日のチャレンジ（Run 1/2 互換用に型を残す）
  */
 export interface DummyDailyChallenge {
   readonly isDummy: true;
@@ -86,8 +109,7 @@ export interface DummyDailyChallenge {
 }
 
 /**
- * ダミーデータ型：サロンのランク・進捗
- * ※ 基礎構築フェーズ用の仮データであることを型とプロパティで明示する。
+ * ダミーデータ型：サロンのランク・進捗（Run 1/2 互換用に型を残す）
  */
 export interface DummySalonProgress {
   readonly isDummy: true;
@@ -113,5 +135,12 @@ export interface SalonStorageAdapter {
   loadMatchSlot(): Promise<SavedMatchState | null>;
   clearMatchSlot(): Promise<SalonSaveData>;
   finishMatchAndRecord(record: MatchRecord): Promise<SalonSaveData>;
+  markAcademyLessonCompleted(lessonId: string): Promise<SalonSaveData>;
+  recordStrategyAttempt(
+    problemId: string,
+    category: StrategyProblemCategory,
+    isCorrect: boolean,
+    dailyDateKey?: string
+  ): Promise<SalonSaveData>;
   resetAll(): Promise<SalonSaveData>;
 }

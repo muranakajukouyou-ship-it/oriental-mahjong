@@ -146,7 +146,7 @@ export function buildVisibleTileCounts(view: CpuVisibleView): number[] {
 /**
  * 指定牌種 k の安全度を 0..100 で見積もる（公開情報のみ使用）。
  */
-function estimateTileSafety(
+export function estimateTileSafety(
   kind: number,
   view: CpuVisibleView,
   visibleCounts: readonly number[],
@@ -549,6 +549,104 @@ function hasLikelyOpenYaku(
  */
 export function formatTileList(kinds: readonly number[]): string {
   return kinds.map((k) => tileName(k)).join('・');
+}
+
+export interface SafeTileAssessment {
+  kind: number;
+  tileLabel: string;
+  safetyScore: number;
+  isGenbutsu: boolean;
+  isSuji: boolean;
+  isKabe: boolean;
+  visibleCount: number;
+  reason: string;
+}
+
+/**
+ * 公開情報（リーチ者の河＋場に見えている枚数）から手牌候補の安全度をエンジン基準で評価する。
+ * STRATEGY の安全牌問題でも CPU 防御と同一ロジックを共有するために使用する。
+ */
+export function evaluateSafeTileCandidates(
+  view: CpuVisibleView
+): SafeTileAssessment[] {
+  const visibleCounts = buildVisibleTileCounts(view);
+  const threats: number[] = [];
+  for (let s = 0; s < 4; s++) {
+    if (s !== view.seatIndex && view.allRiichi[s]) threats.push(s);
+  }
+
+  const seenKinds = new Set<number>();
+  const assessments: SafeTileAssessment[] = [];
+
+  for (const tile of view.hand) {
+    if (seenKinds.has(tile.kind)) continue;
+    seenKinds.add(tile.kind);
+
+    const k = tile.kind;
+    const safetyScore = estimateTileSafety(k, view, visibleCounts, 'master');
+    const isGenbutsu =
+      threats.length > 0 &&
+      threats.every((t) => view.allRiverKinds[t].includes(k));
+
+    let isSuji = false;
+    let isKabe = false;
+    if (!isHonor(k) && threats.length > 0) {
+      const suitStart = Math.floor(k / 9) * 9;
+      const r = k % 9;
+      isSuji = threats.every((t) => {
+        const river = view.allRiverKinds[t];
+        const left = r >= 3 && river.includes(suitStart + r - 3);
+        const right = r <= 5 && river.includes(suitStart + r + 3);
+        if (r === 0) return right;
+        if (r === 8) return left;
+        if (r >= 3 && r <= 5) return left && right;
+        return r < 3 ? right : left;
+      });
+      if (
+        (r === 1 && visibleCounts[suitStart + 2] >= 4) ||
+        (r === 7 && visibleCounts[suitStart + 6] >= 4) ||
+        (r === 0 && visibleCounts[suitStart + 1] >= 4) ||
+        (r === 8 && visibleCounts[suitStart + 7] >= 4)
+      ) {
+        isKabe = true;
+      }
+    }
+
+    const reasons: string[] = [];
+    if (isGenbutsu) {
+      reasons.push('リーチ者の捨て牌に含まれている「現物」のため、ロンされる心配がありません（100%安全）。');
+    } else if (isHonor(k)) {
+      if (visibleCounts[k] >= 3) {
+        reasons.push(`場に${visibleCounts[k]}枚見えている字牌で、待ち（対子・シャボ）になりにくく極めて安全です。`);
+      } else {
+        reasons.push(`字牌は順子に絡まないため数牌の無筋より放銃率が低くなります（場に見えている数: ${visibleCounts[k]}枚）。`);
+      }
+    } else {
+      if (isKabe) {
+        reasons.push('手前の牌が場に4枚すべて見えている「壁（ノーチャンス）」のため、両面待ちに当たりません。');
+      }
+      if (isSuji) {
+        reasons.push('リーチ者の捨て牌の「筋（スジ）」にあたり、両面待ちには当たりにくい牌です。');
+      }
+      if (!isKabe && !isSuji) {
+        reasons.push('リーチ者の無筋にあたるため、現物・字牌・筋牌より放銃リスクが高い牌です。');
+      }
+    }
+
+    assessments.push({
+      kind: k,
+      tileLabel: tileName(k),
+      safetyScore,
+      isGenbutsu,
+      isSuji,
+      isKabe,
+      visibleCount: visibleCounts[k],
+      reason: reasons.join(' '),
+    });
+  }
+
+  assessments.sort((a, b) => b.safetyScore - a.safetyScore);
+  return assessments;
 }
 
 export { evaluateHandScore };
